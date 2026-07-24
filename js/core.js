@@ -147,6 +147,8 @@ function loadMoreHistory() {
                 typingIndicatorEnabled: true,
                 readReceiptsEnabled: true,
                 replyEnabled: true,
+                groupMemberReplyEnabled: false,
+                cardStitchEnabled: false,
                 lastStatusChange: Date.now(),
                 nextStatusChange: 1 + Math.random() * 7,
                 fontSize: 16,
@@ -861,6 +863,8 @@ function manageAutoSendTimer() {
 
             const _pillSyncMap = {
                 '#reply-toggle': 'replyEnabled',
+                '#group-member-reply-toggle': 'groupMemberReplyEnabled',
+                '#card-stitch-toggle': 'cardStitchEnabled',
                 '#sound-toggle': 'soundEnabled',
                 '#read-receipts-toggle': 'readReceiptsEnabled',
                 '#typing-indicator-toggle': 'typingIndicatorEnabled',
@@ -1052,7 +1056,12 @@ function createMessageFragment(msg, prevMsg, nextMsg, lastSenderRef) {
     let messageHTML = '';
     if (msg.replyTo) {
         const repliedText = msg.replyTo.text || (msg.replyTo.image ? '🖼 图片' : '[消息]');
-        const repliedSender = msg.replyTo.sender === 'user' ? (settings.myName || '我') : (settings.partnerName || '对方');
+        const quotedGroupMember = msg.replyTo.sender !== 'user' && typeof getGroupMemberForMessage === 'function'
+            ? getGroupMemberForMessage(msg.replyTo.id)
+            : null;
+        const repliedSender = msg.replyTo.sender === 'user'
+            ? (settings.myName || '我')
+            : (quotedGroupMember?.name || settings.partnerName || '对方');
         messageHTML += `<div class="reply-indicator" data-reply-id="${msg.replyTo.id || ''}" style="cursor:pointer;" onclick="scrollToQuotedMessage(this)"><span class="reply-indicator-sender">${repliedSender}</span><span class="reply-indicator-text">${repliedText}</span></div>`;
     }
 
@@ -1682,11 +1691,23 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                     const replyPool = replyPoolOnce;
                     // 被屏蔽或无效项直接换下一个，尽量保证每次都产出可用回复
                     let replyText = '';
-                    for (let t = 0; t < 6; t++) {
-                        const picked = replyPool[Math.floor(Math.random() * replyPool.length)];
-                        if (picked && String(picked).trim()) {
-                            replyText = String(picked).trim();
-                            break;
+                    const shouldStitchCards = settings.cardStitchEnabled && replyPool.length > 1 && Math.random() < 0.4;
+                    if (shouldStitchCards) {
+                        const cardCount = Math.min(replyPool.length, Math.random() < 0.5 ? 2 : 3);
+                        const availableCards = [...replyPool];
+                        const stitchedCards = [];
+                        while (stitchedCards.length < cardCount && availableCards.length > 0) {
+                            const pickedIndex = Math.floor(Math.random() * availableCards.length);
+                            stitchedCards.push(availableCards.splice(pickedIndex, 1)[0]);
+                        }
+                        replyText = stitchedCards.join('，');
+                    } else {
+                        for (let t = 0; t < 6; t++) {
+                            const picked = replyPool[Math.floor(Math.random() * replyPool.length)];
+                            if (picked && String(picked).trim()) {
+                                replyText = String(picked).trim();
+                                break;
+                            }
                         }
                     }
                     if (!replyText && i === replyCount - 1) {
@@ -1715,17 +1736,38 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                         }
                     }
 
+                    const messageId = Date.now() + i;
+                    const currentGroupMember = typeof getGroupMemberForMessage === 'function'
+                        ? getGroupMemberForMessage(messageId)
+                        : null;
+                    let replyTo = null;
+                    if (settings.groupMemberReplyEnabled && currentGroupMember) {
+                        const groupReplyCandidates = messages.filter(function(message) {
+                            if (message.sender === 'user' || message.type !== 'normal' || !message.text) return false;
+                            const member = typeof getGroupMemberForMessage === 'function'
+                                ? getGroupMemberForMessage(message.id)
+                                : null;
+                            return member && (member.id || member.name) !== (currentGroupMember.id || currentGroupMember.name);
+                        });
+                        if (groupReplyCandidates.length > 0 && Math.random() < 0.35) {
+                            const quotedMessage = groupReplyCandidates[Math.floor(Math.random() * groupReplyCandidates.length)];
+                            replyTo = { id: quotedMessage.id, text: quotedMessage.text, sender: quotedMessage.sender };
+                        }
+                    }
+                    if (!replyTo && i === 0 && recentUserMsgs.length > 0 && Math.random() < 0.3) {
+                        const quotedMessage = recentUserMsgs[Math.floor(Math.random() * recentUserMsgs.length)];
+                        replyTo = { id: quotedMessage.id, text: quotedMessage.text, sender: quotedMessage.sender };
+                    }
+
                     addMessage({
-                        id: Date.now() + i,
+                        id: messageId,
                         sender: settings.partnerName || '对方',
                         text: finalText,
                         timestamp: new Date(),
                         status: 'received',
                         favorited: false,
                         note: null,
-                        replyTo: (i === 0 && recentUserMsgs.length > 0 && Math.random() < 0.3)
-                            ? (function(){ const m = recentUserMsgs[Math.floor(Math.random() * recentUserMsgs.length)]; return { id: m.id, text: m.text, sender: m.sender }; })()
-                            : null,
+                        replyTo: replyTo,
                         type: 'normal'
                     });
                     if (typeof window._sendPartnerNotification === 'function') {
@@ -2324,5 +2366,3 @@ document.addEventListener('DOMContentLoaded', function() {
         observer.observe(historyLoader);
     }
 });
-
-
