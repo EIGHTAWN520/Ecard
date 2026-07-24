@@ -430,6 +430,8 @@ if (_chatSettingsEl) _chatSettingsEl.addEventListener('click', () => {
     
     const toggleSyncMap = {
         '#reply-toggle': { prop: 'replyEnabled', name: '引用回复' },
+        '#group-member-reply-toggle': { prop: 'groupMemberReplyEnabled', name: '引用回复（mj）' },
+        '#card-stitch-toggle': { prop: 'cardStitchEnabled', name: '拼好卡' },
         '#sound-toggle': { prop: 'soundEnabled', name: '音效' },
         '#read-receipts-toggle': { prop: 'readReceiptsEnabled', name: '已读回执' },
         '#typing-indicator-toggle': { prop: 'typingIndicatorEnabled', name: '正在输入' },
@@ -1050,6 +1052,12 @@ if (_chatSettingsEl) _chatSettingsEl.addEventListener('click', () => {
             const settingToggles = {
                 '#reply-toggle': {
                     prop: 'replyEnabled', name: '引用回复'
+                },
+                '#group-member-reply-toggle': {
+                    prop: 'groupMemberReplyEnabled', name: '引用回复（mj）'
+                },
+                '#card-stitch-toggle': {
+                    prop: 'cardStitchEnabled', name: '拼好卡'
                 },
                 '#sound-toggle': {
                     prop: 'soundEnabled', name: '音效'
